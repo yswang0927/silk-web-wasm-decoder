@@ -8,6 +8,17 @@
 ```bash
 sudo apt update
 sudo apt install -y git clang lld python3
+
+# 安装交叉编译环境
+sudo apt install -y gcc-aarch64-linux-gnu
+rustup target add aarch64-unknown-linux-gnu
+# Windows x86_64
+rustup target add x86_64-pc-windows-gnu
+# macOS
+rustup target add x86_64-apple-darwin aarch64-apple-darwin
+
+# python安装zig, windows和mac编译需要
+pip install ziglang
 ```
 
 ### 2. 安装 Rust WASM 工具链
@@ -84,4 +95,28 @@ const audio = document.getElementById('audioPlayer');
 const blobUrl = await fetchSilkToBlobUrl('https://api.example.com/voice/123');
 audio.src = blobUrl;
 audio.play();
+```
+
+### 7. 编译 `.so`, `.dll`, `.dylib` native库，用于java集成
+
+```shell
+./build-native.sh all             -- 编译所有平台
+./build-native.sh linux           -- 编译linux-x64平台
+./build-native.sh linux-aarch64   -- 编译linux-aarch64平台
+./build-native.sh mac             -- 编译mac-intell平台
+./build-native.sh mac-aarch64     -- 编译mac-silicon平台
+./build-native.sh win             -- 编译windows-x86平台
+```
+
+将当前提供的 `java/org/silk/SilkDecoder.java` 编译为内含 `native` 库的jar包：
+
+```shell
+# 1.先执行 `build-native.sh` 编译出 native 库
+./build-native.sh all
+
+# 2. 编译 java 代码
+javac -d java/classes java/org/silkdecoder/SilkDecoder.java
+
+# 3. 打包为 jar 包
+jar cfm silkdecoder.jar java/META-INF/MANIFEST.MF -C java/classes .
 ```

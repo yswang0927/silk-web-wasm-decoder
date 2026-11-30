@@ -1,4 +1,6 @@
 use std::ffi::c_void;
+
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// 对应 SKP_Silk_SDK_API.h 中的 SKP_SILK_SDK_DecControlStruct
@@ -25,9 +27,8 @@ extern "C" {
     ) -> i32;
 }
 
-/// 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流
-#[wasm_bindgen]
-pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsValue> {
+/// 核心解码逻辑：同时供 wasm 与 JNI 调用
+fn decode_silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, String> {
     let sr = if sample_rate == 0 { 24000 } else { sample_rate };
 
     // 1. 兼容微信/QQ 语音：剥离首字节 0x02
@@ -39,7 +40,7 @@ pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsVal
 
     const SILK_HEADER: &[u8] = b"#!SILK_V3";
     if !cursor.starts_with(SILK_HEADER) {
-        return Err(JsValue::from_str("无效的 SILK v3 文件头（缺少 #!SILK_V3）"));
+        return Err("无效的 SILK v3 文件头（缺少 #!SILK_V3）".to_string());
     }
     cursor = &cursor[SILK_HEADER.len()..];
 
@@ -47,13 +48,13 @@ pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsVal
     let mut dec_size: i32 = 0;
     let ret = unsafe { SKP_Silk_SDK_Get_Decoder_Size(&mut dec_size) };
     if ret != 0 || dec_size <= 0 {
-        return Err(JsValue::from_str("获取 SILK 解码器状态大小失败"));
+        return Err("获取 SILK 解码器状态大小失败".to_string());
     }
 
     let mut dec_state = vec![0u8; dec_size as usize];
     let ret = unsafe { SKP_Silk_SDK_InitDecoder(dec_state.as_mut_ptr() as *mut c_void) };
     if ret != 0 {
-        return Err(JsValue::from_str("初始化 SILK 解码器失败"));
+        return Err("初始化 SILK 解码器失败".to_string());
     }
 
     let mut dec_control = DecControl {
@@ -99,7 +100,7 @@ pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsVal
             };
 
             if ret != 0 {
-                return Err(JsValue::from_str(&format!("SILK 帧解码失败，错误码: {}", ret)));
+                return Err(format!("SILK 帧解码失败，错误码: {}", ret));
             }
 
             if n_samples_out > 0 {
@@ -113,11 +114,54 @@ pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsVal
     }
 
     if pcm_samples.is_empty() {
-        return Err(JsValue::from_str("未解码出有效音频数据"));
+        return Err("未解码出有效音频数据".to_string());
     }
 
     // 4. 封装 44 字节标准 WAV 头 + PCM (s16le, 单声道)
     Ok(encode_wav(&pcm_samples, sr))
+}
+
+/// 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流（浏览器 WASM 入口）
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn silk_to_wav(silk_bytes: &[u8], sample_rate: u32) -> Result<Vec<u8>, JsValue> {
+    decode_silk_to_wav(silk_bytes, sample_rate).map_err(|e| JsValue::from_str(&e))
+}
+
+/// JNI 入口：对应 Java 的 org.silkdecoder.SilkDecoder.silkToWav(byte[], int)
+#[cfg(not(target_arch = "wasm32"))]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_org_silkdecoder_SilkDecoder_silkToWav<'caller>(
+    mut env: jni::EnvUnowned<'caller>,
+    _class: jni::objects::JClass<'caller>,
+    input: jni::objects::JByteArray<'caller>,
+    sample_rate: jni::sys::jint,
+) -> jni::sys::jbyteArray {
+    use jni::objects::JByteArray;
+    use jni::strings::JNIString;
+    use jni::Outcome;
+
+    let outcome = env
+        .with_env(|env| -> jni::errors::Result<jni::sys::jbyteArray> {
+            let silk_bytes = env.convert_byte_array(input)?;
+            match decode_silk_to_wav(&silk_bytes, sample_rate as u32) {
+                Ok(wav) => {
+                    let arr: JByteArray<'_> = env.byte_array_from_slice(&wav)?;
+                    Ok(arr.into_raw() as jni::sys::jbyteArray)
+                }
+                Err(msg) => {
+                    let msg = JNIString::from(msg.as_str());
+                    env.throw_new(jni::jni_str!("java/lang/IllegalArgumentException"), msg)?;
+                    Ok(std::ptr::null_mut())
+                }
+            }
+        })
+        .into_outcome();
+
+    match outcome {
+        Outcome::Ok(ptr) => ptr,
+        Outcome::Err(_) | Outcome::Panic(_) => std::ptr::null_mut(),
+    }
 }
 
 fn encode_wav(pcm: &[i16], sample_rate: u32) -> Vec<u8> {

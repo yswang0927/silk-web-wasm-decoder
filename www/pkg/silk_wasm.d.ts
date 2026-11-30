@@ -2,7 +2,7 @@
 /* eslint-disable */
 
 /**
- * 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流
+ * 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流（浏览器 WASM 入口）
  */
 export function silk_to_wav(silk_bytes: Uint8Array | number[], sample_rate: number): Uint8Array;
 

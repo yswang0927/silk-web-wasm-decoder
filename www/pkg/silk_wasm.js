@@ -1,7 +1,7 @@
 /* @ts-self-types="./silk_wasm.d.ts" */
 
 /**
- * 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流
+ * 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流（浏览器 WASM 入口）
  * @param {Uint8Array | number[]} silk_bytes
  * @param {number} sample_rate
  * @returns {Uint8Array}
