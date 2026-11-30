@@ -118,5 +118,5 @@ audio.play();
 javac -d java/classes java/org/silkdecoder/SilkDecoder.java
 
 # 3. 打包为 jar 包
-jar cfm silkdecoder.jar java/META-INF/MANIFEST.MF -C java/classes .
+jar cfm silkdecoder.jar MANIFEST.MF -C java/classes .
 ```
