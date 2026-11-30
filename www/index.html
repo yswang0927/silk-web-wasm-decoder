@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SILK to WAV (Rust WASM) 测试页</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 640px;
+      margin: 48px auto;
+      padding: 0 20px;
+      color: #1f2937;
+      background: #f9fafb;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    }
+    .drop-zone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone.dragover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+    .meta {
+      margin-top: 16px;
+      font-size: 14px;
+      color: #4b5563;
+      line-height: 1.6;
+    }
+    audio {
+      width: 100%;
+      margin-top: 16px;
+    }
+    .actions {
+      margin-top: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    button, a.btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .error {
+      color: #dc2626;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>SILK 音频即时转 WAV 播放器</h2>
+    <p style="font-size: 14px; color: #6b7280;">
+      纯浏览器端 Rust + SILK SDK (WASM) 解码，支持微信/QQ 导出的 <code>.silk</code> / <code>.amr</code> / <code>.aud</code> 语音。
+    </p>
+
+    <div id="dropZone" class="drop-zone">
+      点击选择或拖拽 <b>.silk</b> 文件到此处
+      <input id="fileInput" type="file" accept=".silk,.amr,.aud,*/*" hidden />
+    </div>
+
+    <div id="status" class="meta"></div>
+    <div id="error" class="error"></div>
+
+    <div id="playerBox" style="display: none;">
+      <audio id="audioPlayer" controls></audio>
+      <div class="actions">
+        <a id="downloadLink" class="btn" download="output.wav">下载 WAV 文件</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import init, { silk_to_wav } from './pkg/silk_wasm.js';
+
+    let wasmReady = false;
+    let currentObjectUrl = null;
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const statusEl = document.getElementById('status');
+    const errorEl = document.getElementById('error');
+    const playerBox = document.getElementById('playerBox');
+    const audioPlayer = document.getElementById('audioPlayer');
+    const downloadLink = document.getElementById('downloadLink');
+
+    init()
+      .then(() => {
+        wasmReady = true;
+        statusEl.textContent = 'WASM 模块已就绪，请上传 SILK 音频文件。';
+      })
+      .catch((err) => {
+        errorEl.textContent = `WASM 加载失败: ${err}`;
+      });
+
+    async function handleFile(file) {
+      if (!wasmReady) return;
+      errorEl.textContent = '';
+      playerBox.style.display = 'none';
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const inputBytes = new Uint8Array(buffer);
+
+        const t0 = performance.now();
+        // 微信/QQ 语音默认采样率 24000 Hz
+        const wavBytes = silk_to_wav(inputBytes, 24000);
+        const costMs = (performance.now() - t0).toFixed(2);
+
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+        const blob = new Blob([wavBytes], { type: 'audio/wav' });
+        currentObjectUrl = URL.createObjectURL(blob);
+
+        audioPlayer.src = currentObjectUrl;
+        downloadLink.href = currentObjectUrl;
+        downloadLink.download = file.name.replace(/\.[^.]+$/, '') + '.wav';
+        playerBox.style.display = 'block';
+
+        statusEl.innerHTML =
+          `文件名：<b>${file.name}</b><br>` +
+          `原始大小：${(inputBytes.length / 1024).toFixed(2)} KB → WAV 大小：${(wavBytes.length / 1024).toFixed(2)} KB<br>` +
+          `解码耗时：<b>${costMs} ms</b>`;
+
+        audioPlayer.play().catch(() => {});
+      } catch (err) {
+        errorEl.textContent = `解码失败: ${err}`;
+      }
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) handleFile(e.target.files[0]);
+    });
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+    });
+  </script>
+</body>
+</html>
