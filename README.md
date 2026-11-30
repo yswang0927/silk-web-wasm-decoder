@@ -32,3 +32,56 @@ cargo install -f wasm-bindgen-cli --version "$VER"
 
 ### 5. 使用方式参见 `www/index.html`
 
+### 6. Example
+
+```js
+import init, { silk_to_wav } from './pkg/silk_wasm.js';
+
+let wasmReadyPromise = null;
+
+function ensureWasmReady() {
+  if (!wasmReadyPromise) {
+    wasmReadyPromise = init();
+  }
+  return wasmReadyPromise;
+}
+
+/**
+ * 从 HTTP URL（支持 302 跳转）加载 .silk 并转为可播放的 Blob URL
+ * @param {string} url - .silk 文件地址或 302 接口地址
+ * @param {number} sampleRate - 采样率，微信/QQ 默认 24000
+ * @returns {Promise<string>} 可直接赋给 <audio src="..."> 的 ObjectURL
+ */
+export async function fetchSilkToBlobUrl(url, sampleRate = 24000) {
+  await ensureWasmReady();
+
+  const res = await fetch(url, {
+    method: 'GET',
+    redirect: 'follow', // 默认即为 follow，自动追踪 302
+    // 如果首跳接口需要携带 Cookie 鉴权，打开下面这行：
+    // credentials: 'include',
+  });
+
+  if (!res.ok) {
+    throw new Error(`HTTP 请求失败: ${res.status} ${res.statusText}`);
+  }
+
+  const arrayBuffer = await res.arrayBuffer();
+  const silkBytes = new Uint8Array(arrayBuffer);
+
+  // 调用 WASM 解码为 WAV
+  const wavBytes = silk_to_wav(silkBytes, sampleRate);
+
+  const blob = new Blob([wavBytes], { type: 'audio/wav' });
+  return URL.createObjectURL(blob);
+}
+```
+
+在页面中使用（注意播放结束或组件卸载时调用 URL.revokeObjectURL 释放内存）：
+
+```js
+const audio = document.getElementById('audioPlayer');
+const blobUrl = await fetchSilkToBlobUrl('https://api.example.com/voice/123');
+audio.src = blobUrl;
+audio.play();
+```
