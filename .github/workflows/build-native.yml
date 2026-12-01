@@ -21,10 +21,10 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
 
-      - uses: mlugg/setup-zig@v2
-
-      - name: Install cargo-zigbuild
-        run: cargo install cargo-zigbuild --locked
+      - name: Install zig and cargo-zigbuild
+        run: |
+          python3 -m pip install --break-system-packages ziglang
+          cargo install cargo-zigbuild --locked
 
       - name: Build linux x86_64 (glibc 2.17)
         run: ./build-native.sh linux
