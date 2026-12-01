@@ -1,6 +1,6 @@
 # silk-web-wasm-decoder
 
-基于 **Rust + SILK v3 C SDK** 编译的轻量级 WebAssembly 模块，用于在浏览器端将 `.silk`（含微信/QQ 魔改头）即时解码为 `.wav` 并通过原生 `<audio>` 播放。
+基于 **Rust + SILK v3 C SDK + LAME (`libmp3lame`)** 编译的轻量级 WebAssembly / JNI 模块，用于在浏览器端与 Java 端将 `.silk`（含微信/QQ 魔改头）即时解码为 `.wav` 或转码为 `.mp3`。
 
 ## Ubuntu 编译步骤
 
@@ -46,7 +46,7 @@ cargo install -f wasm-bindgen-cli --version "$VER"
 ### 6. Example
 
 ```js
-import init, { silk_to_wav } from './pkg/silk_wasm.js';
+import init, { silk_to_wav, silk_to_mp3 } from './pkg/silk_wasm.js';
 
 let wasmReadyPromise = null;
 
@@ -61,9 +61,16 @@ function ensureWasmReady() {
  * 从 HTTP URL（支持 302 跳转）加载 .silk 并转为可播放的 Blob URL
  * @param {string} url - .silk 文件地址或 302 接口地址
  * @param {number} sampleRate - 采样率，微信/QQ 默认 24000
+ * @param {'wav' | 'mp3'} format - 输出格式，支持 wav 或 mp3
+ * @param {number} bitrateKbps - MP3 码率（kbps），传 0 时默认 64
  * @returns {Promise<string>} 可直接赋给 <audio src="..."> 的 ObjectURL
  */
-export async function fetchSilkToBlobUrl(url, sampleRate = 24000) {
+export async function fetchSilkToBlobUrl(
+  url,
+  sampleRate = 24000,
+  format = 'wav',
+  bitrateKbps = 64
+) {
   await ensureWasmReady();
 
   const res = await fetch(url, {
@@ -80,10 +87,13 @@ export async function fetchSilkToBlobUrl(url, sampleRate = 24000) {
   const arrayBuffer = await res.arrayBuffer();
   const silkBytes = new Uint8Array(arrayBuffer);
 
-  // 调用 WASM 解码为 WAV
-  const wavBytes = silk_to_wav(silkBytes, sampleRate);
+  // 调用 WASM 解码为 WAV 或转码为 MP3
+  const isMp3 = format === 'mp3';
+  const outBytes = isMp3
+    ? silk_to_mp3(silkBytes, sampleRate, bitrateKbps)
+    : silk_to_wav(silkBytes, sampleRate);
 
-  const blob = new Blob([wavBytes], { type: 'audio/wav' });
+  const blob = new Blob([outBytes], { type: isMp3 ? 'audio/mpeg' : 'audio/wav' });
   return URL.createObjectURL(blob);
 }
 ```
@@ -92,7 +102,7 @@ export async function fetchSilkToBlobUrl(url, sampleRate = 24000) {
 
 ```js
 const audio = document.getElementById('audioPlayer');
-const blobUrl = await fetchSilkToBlobUrl('https://api.example.com/voice/123');
+const blobUrl = await fetchSilkToBlobUrl('https://api.example.com/voice/123', 24000, 'mp3', 64);
 audio.src = blobUrl;
 audio.play();
 ```
@@ -119,4 +129,15 @@ javac -d java/classes java/org/silkdecoder/SilkDecoder.java
 
 # 3. 打包为 jar 包
 jar cfm silkdecoder.jar MANIFEST.MF -C java/classes .
+
+# 4. 命令行运行（支持输出 .wav 或 .mp3）
+java -jar silkdecoder.jar input.silk output.wav 24000
+java -jar silkdecoder.jar input.silk output.mp3 24000 64
+```
+
+Java 代码中可直接调用：
+
+```java
+byte[] wavBytes = SilkDecoder.silkToWav(silkBytes, 24000);
+byte[] mp3Bytes = SilkDecoder.silkToMp3(silkBytes, 24000, 64);
 ```
