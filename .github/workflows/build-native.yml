@@ -32,10 +32,16 @@ jobs:
       - name: Build linux aarch64
         run: ./build-native.sh linux-aarch64
 
+      - name: Stage native artifacts
+        run: |
+          mkdir -p artifacts/native
+          cp -R java/classes/native/. artifacts/native/
+          echo linux > artifacts/native/linux.marker
+
       - uses: actions/upload-artifact@v4
         with:
           name: native-linux
-          path: java/classes/native/linux-*/
+          path: artifacts/native/*
           if-no-files-found: error
 
   macos:
@@ -54,10 +60,16 @@ jobs:
       - name: Build macOS aarch64
         run: ./build-native.sh mac-aarch64
 
+      - name: Stage native artifacts
+        run: |
+          mkdir -p artifacts/native
+          cp -R java/classes/native/. artifacts/native/
+          echo macos > artifacts/native/macos.marker
+
       - uses: actions/upload-artifact@v4
         with:
           name: native-macos
-          path: java/classes/native/darwin-*/
+          path: artifacts/native/*
           if-no-files-found: error
 
   windows:
@@ -74,10 +86,16 @@ jobs:
       - name: Build Windows x86_64
         run: ./build-native.sh win
 
+      - name: Stage native artifacts
+        run: |
+          mkdir -p artifacts/native
+          cp -R java/classes/native/. artifacts/native/
+          echo windows > artifacts/native/windows.marker
+
       - uses: actions/upload-artifact@v4
         with:
           name: native-windows
-          path: java/classes/native/windows-*/
+          path: artifacts/native/*
           if-no-files-found: error
 
   package:
@@ -94,15 +112,26 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          path: .
+          path: artifacts/native
           merge-multiple: true
+
+      - name: Verify native artifacts
+        run: |
+          find artifacts/native -type f | sort
+          test -f artifacts/native/linux-x86_64/libsilk_wasm.so
+          test -f artifacts/native/linux-aarch64/libsilk_wasm.so
+          test -f artifacts/native/darwin-x86_64/libsilk_wasm.dylib
+          test -f artifacts/native/darwin-aarch64/libsilk_wasm.dylib
+          test -f artifacts/native/windows-x86_64/silk_wasm.dll
 
       - name: Compile Java and package jar
         run: |
-          mkdir -p java/classes
+          mkdir -p java/classes/native
+          cp -R artifacts/native/. java/classes/native/
+          find java/classes/native -maxdepth 1 -type f -name '*.marker' -delete
           javac -d java/classes java/org/silkdecoder/SilkDecoder.java
           jar cfm silkdecoder.jar MANIFEST.MF -C java/classes .
-          unzip -l silkdecoder.jar | sed -n '1,40p'
+          unzip -l silkdecoder.jar | grep -E 'native/|SilkDecoder.class'
 
       - name: Smoke test jar on Linux
         run: |
