@@ -1,4 +1,4 @@
-name: Build Native JAR
+name: Build Native JAR and WASM
 
 on:
   push:
@@ -98,9 +98,52 @@ jobs:
           path: artifacts/native/*
           if-no-files-found: error
 
+  wasm:
+    name: WebAssembly package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld zip
+
+      - name: Install wasm-pack and matching wasm-bindgen-cli
+        run: |
+          cargo install wasm-pack --locked
+          VER=$(awk '/name = "wasm-bindgen"/{getline; gsub(/"/, "", $3); print $3; exit}' Cargo.lock)
+          echo "wasm-bindgen version: $VER"
+          cargo install wasm-bindgen-cli --version "$VER" --locked
+
+      - name: Build wasm package
+        run: wasm-pack build --target web --release --out-dir www/pkg
+
+      - name: Verify wasm package
+        run: |
+          test -f www/pkg/silk_wasm.js
+          test -f www/pkg/silk_wasm_bg.wasm
+          test -f www/pkg/silk_wasm.d.ts
+          ls -lh www/pkg/silk_wasm_bg.wasm
+
+      - name: Zip wasm package
+        run: zip -r silk_wasm_web_pkg.zip www/pkg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-pkg
+          path: |
+            www/pkg/**
+            silk_wasm_web_pkg.zip
+          if-no-files-found: error
+
   package:
     name: Package silkdecoder.jar
-    needs: [ linux, macos, windows ]
+    needs: [ linux, macos, windows, wasm ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -112,8 +155,14 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          pattern: native-*
           path: artifacts/native
           merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wasm-pkg
+          path: wasm-artifact
 
       - name: Verify native artifacts
         run: |
@@ -144,10 +193,12 @@ jobs:
           path: silkdecoder.jar
           if-no-files-found: error
 
-      - name: Publish jar to GitHub Release
+      - name: Publish artifacts to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: silkdecoder.jar
+          files: |
+            silkdecoder.jar
+            wasm-artifact/silk_wasm_web_pkg.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
