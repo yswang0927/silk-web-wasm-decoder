@@ -19,18 +19,31 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-unknown-linux-gnu
+          targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu
 
-      - name: Install aarch64 cross gcc
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - uses: mlugg/setup-zig@v2
 
-      - name: Build linux x86_64
+      - name: Install cargo-zigbuild
+        run: cargo install cargo-zigbuild --locked
+
+      - name: Build linux x86_64 (glibc 2.17)
         run: ./build-native.sh linux
 
-      - name: Build linux aarch64
+      - name: Build linux aarch64 (glibc 2.17)
         run: ./build-native.sh linux-aarch64
+
+      - name: Verify max GLIBC version <= 2.17
+        run: |
+          for so in java/classes/native/linux-x86_64/libsilk_wasm.so java/classes/native/linux-aarch64/libsilk_wasm.so; do
+            echo "=== $so ==="
+            readelf --version-info "$so" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu
+            BAD_SYMS=$(readelf --version-info "$so" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | awk -F'[_.]' '{ if ($2 > 2 || ($2 == 2 && $3 > 17)) print "GLIBC_"$2"."$3 }')
+            if [ -n "$BAD_SYMS" ]; then
+              echo "Error: $so requires GLIBC > 2.17:"
+              echo "$BAD_SYMS"
+              exit 1
+            fi
+          done
 
       - name: Stage native artifacts
         run: |

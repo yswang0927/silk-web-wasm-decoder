@@ -2,6 +2,7 @@
 set -euo pipefail
 
 PROFILE="${PROFILE:-release-native}"
+LINUX_GLIBC_VERSION="${LINUX_GLIBC_VERSION:-2.17}"
 
 usage() {
     cat <<EOF
@@ -19,9 +20,10 @@ usage() {
 别名: native / amd64 / arm / arm64 / windows / darwin / mac-arm 等也可识别
 
 环境变量:
-  PROFILE            构建 profile，默认 release-native
-  SDKROOT            macOS SDK 路径（非 macOS 主机交叉编译时必须）
-  ZIG                zig 可执行文件路径；未设置时会自动尝试 PATH 和 pip 包 ziglang
+  PROFILE              构建 profile，默认 release-native
+  LINUX_GLIBC_VERSION  Linux 目标 glibc 版本，默认 2.17（兼容 CentOS 7+ / Ubuntu 20+）；设为空字符串则使用本机 gcc
+  SDKROOT              macOS SDK 路径（非 macOS 主机交叉编译时必须）
+  ZIG                  zig 可执行文件路径；未设置时会自动尝试 PATH 和 pip 包 ziglang
 
 产物目录:
   java/classes/native/<平台>/<库文件>
@@ -88,11 +90,12 @@ require_zig() {
 
 build_one() {
     local arg="$1"
-    local key target os arch lib use_zig src out_dir
+    local key target zig_target os arch lib use_zig src out_dir
+    zig_target=""
 
     case "$arg" in
         linux|linux-x86_64|x86_64-linux|native|amd64)
-            key="linux-x86_64"; target=""; os="linux"; arch="x86_64"
+            key="linux-x86_64"; target="x86_64-unknown-linux-gnu"; os="linux"; arch="x86_64"
             lib="libsilk_wasm.so"; use_zig=0 ;;
         linux-aarch64|linux-arm64|aarch64-linux|arm64-linux|arm64|arm)
             key="linux-aarch64"; target="aarch64-unknown-linux-gnu"; os="linux"; arch="aarch64"
@@ -114,6 +117,13 @@ build_one() {
 
     local host_os
     host_os="$(uname -s)"
+
+    if [ "$os" = "linux" ] && [ -n "$LINUX_GLIBC_VERSION" ]; then
+        use_zig=1
+        zig_target="${target}.${LINUX_GLIBC_VERSION}"
+    elif [ "$key" = "linux-x86_64" ] && [ "$host_os" = "Linux" ]; then
+        target=""
+    fi
 
     if [ "$os" = "windows" ]; then
         case "$host_os" in
@@ -147,7 +157,7 @@ build_one() {
 
     if [ -n "$target" ]; then
         if [ "$use_zig" -eq 1 ]; then
-            cargo zigbuild --profile "$PROFILE" --target "$target"
+            cargo zigbuild --profile "$PROFILE" --target "${zig_target:-$target}"
         else
             case "$target" in
                 aarch64-unknown-linux-gnu)

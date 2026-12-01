@@ -17,8 +17,9 @@ rustup target add x86_64-pc-windows-gnu
 # macOS
 rustup target add x86_64-apple-darwin aarch64-apple-darwin
 
-# python安装zig, windows和mac编译需要
+# python安装zig（Windows、macOS 及 Linux glibc 2.17 兼容编译需要）
 pip install ziglang
+cargo install cargo-zigbuild
 ```
 
 ### 2. 安装 Rust WASM 工具链
