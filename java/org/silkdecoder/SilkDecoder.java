@@ -25,6 +25,17 @@ public final class SilkDecoder {
      */
     public static native byte[] silkToWav(byte[] silkBytes, int sampleRate);
 
+    /**
+     * 将 SILK v3 字节流解码并编码为 MP3 字节流。
+     *
+     * @param silkBytes    含可选 0x02 头与 #!SILK_V3 头的文件内容
+     * @param sampleRate   输出采样率，微信/QQ 语音通常为 24000
+     * @param bitrateKbps  MP3 码率，0 表示使用默认 64 kbps
+     * @return MP3 帧数据
+     * @throws IllegalArgumentException 输入不是合法的 SILK v3 数据
+     */
+    public static native byte[] silkToMp3(byte[] silkBytes, int sampleRate, int bitrateKbps);
+
     /** 线程安全地加载 native 库，重复调用不会重复加载。 */
     private static synchronized void loadLibrary(String libraryName) {
         if (loaded) {
@@ -93,16 +104,24 @@ public final class SilkDecoder {
 
     public static void main(String[] args) throws IOException {
         if (args.length < 2) {
-            System.err.println("用法: java -jar silkdecoder.jar <input.silk> <output.wav> [sampleRate(Default:24000)]");
+            System.err.println("用法: java -jar silkdecoder.jar <input.silk> <output.wav|output.mp3> "
+                    + "[sampleRate(Default:24000)] [bitrateKbps(Default:64)]");
+            System.out.println("Example:\n    java -jar silkdecoder.jar input.silk output.mp3 24000 64\n" +
+                    "    java -jar silkdecoder.jar input.silk output.wav 24000\n");
             return;
         }
 
         int sampleRate = args.length >= 3 ? Integer.parseInt(args[2]) : 24000;
+        int bitrateKbps = args.length >= 4 ? Integer.parseInt(args[3]) : 64;
         Path input = Paths.get(args[0]);
         Path output = Paths.get(args[1]);
 
-        byte[] wav = silkToWav(Files.readAllBytes(input), sampleRate);
-        Files.write(output, wav);
-        System.out.printf("已写出 %d 字节到 %s%n", wav.length, output);
+        byte[] silkBytes = Files.readAllBytes(input);
+        byte[] result = output.toString().toLowerCase(Locale.ROOT).endsWith(".mp3")
+                ? silkToMp3(silkBytes, sampleRate, bitrateKbps)
+                : silkToWav(silkBytes, sampleRate);
+
+        Files.write(output, result);
+        System.out.printf("已写出 %d 字节到 %s%n", result.length, output);
     }
 }

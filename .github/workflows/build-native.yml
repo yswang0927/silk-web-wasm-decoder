@@ -142,7 +142,7 @@ jobs:
           if-no-files-found: error
 
   package:
-    name: Package silkdecoder.jar
+    name: Package wasm and silkdecoder.jar
     needs: [ linux, macos, windows, wasm ]
     runs-on: ubuntu-latest
     steps:

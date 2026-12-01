@@ -66,7 +66,7 @@
 </head>
 <body>
   <div class="card">
-    <h2>SILK 音频即时转 WAV 播放器</h2>
+    <h2>SILK 音频即时转 WAV / MP3 播放器</h2>
     <p style="font-size: 14px; color: #6b7280;">
       纯浏览器端 Rust + SILK SDK (WASM) 解码，支持微信/QQ 导出的 <code>.silk</code> / <code>.amr</code> / <code>.aud</code> 语音。
     </p>
@@ -74,6 +74,10 @@
     <div id="dropZone" class="drop-zone">
       点击选择或拖拽 <b>.silk</b> 文件到此处
       <input id="fileInput" type="file" accept=".silk,.amr,.aud,*/*" hidden />
+    </div>
+
+    <div class="meta">
+      <label><input id="mp3Toggle" type="checkbox" /> 输出 MP3（64 kbps）</label>
     </div>
 
     <div id="status" class="meta"></div>
@@ -88,7 +92,7 @@
   </div>
 
   <script type="module">
-    import init, { silk_to_wav } from './pkg/silk_wasm.js';
+    import init, { silk_to_wav, silk_to_mp3 } from './pkg/silk_wasm.js';
 
     let wasmReady = false;
     let currentObjectUrl = null;
@@ -100,6 +104,7 @@
     const playerBox = document.getElementById('playerBox');
     const audioPlayer = document.getElementById('audioPlayer');
     const downloadLink = document.getElementById('downloadLink');
+    const mp3Toggle = document.getElementById('mp3Toggle');
 
     init()
       .then(() => {
@@ -119,23 +124,28 @@
         const buffer = await file.arrayBuffer();
         const inputBytes = new Uint8Array(buffer);
 
+        const toMp3 = mp3Toggle.checked;
+        const ext = toMp3 ? 'mp3' : 'wav';
         const t0 = performance.now();
         // 微信/QQ 语音默认采样率 24000 Hz
-        const wavBytes = silk_to_wav(inputBytes, 24000);
+        const outBytes = toMp3
+          ? silk_to_mp3(inputBytes, 24000, 64)
+          : silk_to_wav(inputBytes, 24000);
         const costMs = (performance.now() - t0).toFixed(2);
 
         if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
-        const blob = new Blob([wavBytes], { type: 'audio/wav' });
+        const blob = new Blob([outBytes], { type: toMp3 ? 'audio/mpeg' : 'audio/wav' });
         currentObjectUrl = URL.createObjectURL(blob);
 
         audioPlayer.src = currentObjectUrl;
         downloadLink.href = currentObjectUrl;
-        downloadLink.download = file.name.replace(/\.[^.]+$/, '') + '.wav';
+        downloadLink.download = file.name.replace(/\.[^.]+$/, '') + '.' + ext;
+        downloadLink.textContent = '下载 ' + ext.toUpperCase() + ' 文件';
         playerBox.style.display = 'block';
 
         statusEl.innerHTML =
           `文件名：<b>${file.name}</b><br>` +
-          `原始大小：${(inputBytes.length / 1024).toFixed(2)} KB → WAV 大小：${(wavBytes.length / 1024).toFixed(2)} KB<br>` +
+          `原始大小：${(inputBytes.length / 1024).toFixed(2)} KB → ${ext.toUpperCase()} 大小：${(outBytes.length / 1024).toFixed(2)} KB<br>` +
           `解码耗时：<b>${costMs} ms</b>`;
 
         audioPlayer.play().catch(() => {});

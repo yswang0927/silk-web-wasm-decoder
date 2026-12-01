@@ -1,7 +1,28 @@
 /* @ts-self-types="./silk_wasm.d.ts" */
 
 /**
- * 将 .silk (含微信/QQ 0x02 魔改头) 解码并封装为 .wav 字节流（浏览器 WASM 入口）
+ * 将 .silk 解码并编码为 .mp3（浏览器 WASM 入口）
+ * @param {Uint8Array | number[]} silk_bytes
+ * @param {number} sample_rate
+ * @param {number} bitrate_kbps
+ * @returns {Uint8Array}
+ */
+export function silk_to_mp3(silk_bytes, sample_rate, bitrate_kbps) {
+    const val2 = +sample_rate;
+    const val3 = +bitrate_kbps;
+    const ptr0 = passArray8ToWasm0(silk_bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.silk_to_mp3(ptr0, len0, val2, val3);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v4;
+}
+
+/**
+ * 将 .silk 解码并封装为 .wav（浏览器 WASM 入口）
  * @param {Uint8Array | number[]} silk_bytes
  * @param {number} sample_rate
  * @returns {Uint8Array}
