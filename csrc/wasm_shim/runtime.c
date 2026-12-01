@@ -1,6 +1,14 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <string.h>
+#include <stdio.h>
+
+struct _IO_FILE { int dummy; };
+static struct _IO_FILE silk_wasm_stream;
+
+FILE *stdin = &silk_wasm_stream;
+FILE *stdout = &silk_wasm_stream;
+FILE *stderr = &silk_wasm_stream;
 
 extern void *silk_wasm_malloc(size_t size, size_t align);
 extern void silk_wasm_free(void *ptr);
@@ -67,12 +75,12 @@ void exit(int status) {
     __builtin_trap();
 }
 
-int fflush(void *stream) {
+int fflush(FILE *stream) {
     (void)stream;
     return 0;
 }
 
-int vfprintf(void *stream, const char *format, va_list args) {
+int vfprintf(FILE *stream, const char *format, va_list args) {
     (void)stream;
     (void)format;
     (void)args;
