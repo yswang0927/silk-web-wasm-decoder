@@ -108,7 +108,7 @@ audio.play();
 ./build-native.sh win             -- 编译windows-x86平台
 ```
 
-将当前提供的 `java/org/silk/SilkDecoder.java` 编译为内含 `native` 库的jar包：
+将当前提供的 `java/org/silkdecoder/SilkDecoder.java` 编译为内含 `native` 库的jar包：
 
 ```shell
 # 1.先执行 `build-native.sh` 编译出 native 库

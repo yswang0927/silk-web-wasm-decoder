@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdint.h>
 #include <stdarg.h>
 #include <string.h>
 #include <stdio.h>
@@ -22,12 +23,13 @@ void free(void *ptr) {
 }
 
 void *calloc(size_t count, size_t size) {
+    if (count != 0 && size > SIZE_MAX / count) {
+        return NULL;
+    }
     size_t total = count * size;
     unsigned char *p = (unsigned char *)malloc(total);
     if (p != NULL) {
-        for (size_t i = 0; i < total; ++i) {
-            p[i] = 0;
-        }
+        memset(p, 0, total);
     }
     return p;
 }
@@ -70,9 +72,21 @@ void qsort(void *base, size_t count, size_t size,
     free(tmp);
 }
 
+void abort(void) {
+    __builtin_trap();
+}
+
 void exit(int status) {
     (void)status;
     __builtin_trap();
+}
+
+int abs(int x) {
+    return x < 0 ? (int)(0U - (unsigned int)x) : x;
+}
+
+long labs(long x) {
+    return x < 0 ? (long)(0UL - (unsigned long)x) : x;
 }
 
 int fflush(FILE *stream) {
@@ -84,6 +98,17 @@ int vfprintf(FILE *stream, const char *format, va_list args) {
     (void)stream;
     (void)format;
     (void)args;
+    return 0;
+}
+
+int fprintf(FILE *stream, const char *format, ...) {
+    (void)stream;
+    (void)format;
+    return 0;
+}
+
+int printf(const char *format, ...) {
+    (void)format;
     return 0;
 }
 
@@ -107,7 +132,7 @@ static int write_ulong(char *dst, unsigned long value) {
 static int write_long(char *dst, long value) {
     if (value < 0) {
         dst[0] = '-';
-        return 1 + write_ulong(dst + 1, (unsigned long)(-value));
+        return 1 + write_ulong(dst + 1, 0UL - (unsigned long)value);
     }
     return write_ulong(dst, (unsigned long)value);
 }

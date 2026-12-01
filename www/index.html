@@ -116,7 +116,10 @@
       });
 
     async function handleFile(file) {
-      if (!wasmReady) return;
+      if (!wasmReady) {
+        errorEl.textContent = 'WASM 模块尚未就绪，请稍候重试。';
+        return;
+      }
       errorEl.textContent = '';
       playerBox.style.display = 'none';
 
@@ -143,10 +146,20 @@
         downloadLink.textContent = '下载 ' + ext.toUpperCase() + ' 文件';
         playerBox.style.display = 'block';
 
-        statusEl.innerHTML =
-          `文件名：<b>${file.name}</b><br>` +
-          `原始大小：${(inputBytes.length / 1024).toFixed(2)} KB → ${ext.toUpperCase()} 大小：${(outBytes.length / 1024).toFixed(2)} KB<br>` +
-          `解码耗时：<b>${costMs} ms</b>`;
+        statusEl.textContent = '';
+        statusEl.append('文件名：');
+        const nameEl = document.createElement('b');
+        nameEl.textContent = file.name;
+        statusEl.append(
+          nameEl,
+          document.createElement('br'),
+          `原始大小：${(inputBytes.length / 1024).toFixed(2)} KB → ${ext.toUpperCase()} 大小：${(outBytes.length / 1024).toFixed(2)} KB`,
+          document.createElement('br'),
+          '解码耗时：'
+        );
+        const costEl = document.createElement('b');
+        costEl.textContent = `${costMs} ms`;
+        statusEl.append(costEl);
 
         audioPlayer.play().catch(() => {});
       } catch (err) {
@@ -156,7 +169,10 @@
 
     dropZone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
-      if (e.target.files.length > 0) handleFile(e.target.files[0]);
+      if (e.target.files.length > 0) {
+        handleFile(e.target.files[0]);
+        fileInput.value = '';
+      }
     });
     dropZone.addEventListener('dragover', (e) => {
       e.preventDefault();
