@@ -1,0 +1,124 @@
+name: Build Native JAR
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux native libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Install aarch64 cross gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Build linux x86_64
+        run: ./build-native.sh linux
+
+      - name: Build linux aarch64
+        run: ./build-native.sh linux-aarch64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-linux
+          path: java/classes/native/linux-*/
+          if-no-files-found: error
+
+  macos:
+    name: macOS native libs
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Build macOS x86_64
+        run: ./build-native.sh mac
+
+      - name: Build macOS aarch64
+        run: ./build-native.sh mac-aarch64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-macos
+          path: java/classes/native/darwin-*/
+          if-no-files-found: error
+
+  windows:
+    name: Windows native lib
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Windows x86_64
+        run: ./build-native.sh win
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-windows
+          path: java/classes/native/windows-*/
+          if-no-files-found: error
+
+  package:
+    name: Package silkdecoder.jar
+    needs: [ linux, macos, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: .
+          merge-multiple: true
+
+      - name: Compile Java and package jar
+        run: |
+          mkdir -p java/classes
+          javac -d java/classes java/org/silkdecoder/SilkDecoder.java
+          jar cfm silkdecoder.jar MANIFEST.MF -C java/classes .
+          unzip -l silkdecoder.jar | sed -n '1,40p'
+
+      - name: Smoke test jar on Linux
+        run: |
+          java -jar silkdecoder.jar www/silks/test1.silk /tmp/silkdecoder-test.wav
+          test -s /tmp/silkdecoder-test.wav
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: silkdecoder-jar
+          path: silkdecoder.jar
+          if-no-files-found: error
+
+      - name: Publish jar to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: silkdecoder.jar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -10,10 +10,10 @@ usage() {
 平台参数:
   linux              Linux x86_64（本机，默认）
   linux-aarch64      Linux aarch64（使用 gcc-aarch64-linux-gnu）
-  win                Windows x86_64（cargo-zigbuild）
+  win                Windows x86_64（Windows 主机本机 MSVC / 其他主机 cargo-zigbuild）
   注意: Windows aarch64 未内置；aarch64-pc-windows-gnu 不是有效 Rust target
-  mac                macOS x86_64（cargo-zigbuild）
-  mac-aarch64        macOS aarch64（cargo-zigbuild）
+  mac                macOS x86_64（macOS 主机本机 / 其他主机 cargo-zigbuild）
+  mac-aarch64        macOS aarch64（macOS 主机本机 / 其他主机 cargo-zigbuild）
   all                构建以上全部平台，单个失败会继续
 
 别名: native / amd64 / arm / arm64 / windows / darwin / mac-arm 等也可识别
@@ -111,6 +111,22 @@ build_one() {
             usage >&2
             return 1 ;;
     esac
+
+    local host_os
+    host_os="$(uname -s)"
+
+    if [ "$os" = "windows" ]; then
+        case "$host_os" in
+            MINGW*|MSYS*|CYGWIN*)
+                target=""
+                use_zig=0
+                ;;
+        esac
+    fi
+
+    if [ "$os" = "darwin" ] && [ "$host_os" = "Darwin" ]; then
+        use_zig=0
+    fi
 
     echo ">>> 构建平台: $key"
 
